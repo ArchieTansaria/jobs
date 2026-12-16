@@ -1,0 +1,15 @@
+greenhouse: []
+# Add verified board tokens, e.g.:
+# greenhouse:
+#   - stripe
+#   - datadog
+
+lever: []
+# Add site slugs from jobs.lever.co/<site>, e.g.:
+# lever:
+#   - example-company
+
+ashby: []
+# Add board names from jobs.ashbyhq.com/<board>, e.g.:
+# ashby:
+#   - example-company

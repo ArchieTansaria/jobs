@@ -1,0 +1,34 @@
+# Source roadmap. A source is not active merely because it is listed here.
+# Enable it only after implementing/configuring it and completing a test run.
+sources:
+  adzuna:
+    enabled: true
+    mode: api
+  greenhouse:
+    enabled: true
+    mode: public_ats_api
+  lever:
+    enabled: true
+    mode: public_ats_api
+  ashby:
+    enabled: true
+    mode: public_ats_api
+  linkedin:
+    enabled: false
+    mode: gmail_alerts
+    note: Use saved-search email alerts; do not scrape logged-in pages.
+  wellfound:
+    enabled: false
+    mode: gmail_alerts_or_verified_public_feed
+  yc_work_at_a_startup:
+    enabled: false
+    mode: verify_public_feed_before_integration
+  cutshort:
+    enabled: false
+    mode: gmail_alerts_or_supported_public_feed
+  naukri:
+    enabled: false
+    mode: gmail_alerts
+  company_career_pages:
+    enabled: false
+    mode: verified_greenhouse_lever_ashby_or_other_public_ats
