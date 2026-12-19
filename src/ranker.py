@@ -62,7 +62,8 @@ def score_jobs(jobs, profile):
             job["matched_skills"] = ", ".join(result.get("matched_skills", []))
             scored.append(job)
         except Exception as e:
-            print(f"Gemini scoring failed for {job.get('job_id')}: {e}; using fallback.")
+            # HTTP exception strings may include the API key query parameter.
+            print(f"Gemini scoring failed for {job.get('job_id')}: {type(e).__name__}; using fallback.")
             job["match_score"] = base
             job["match_reason"] = "Fallback keyword match; AI scoring failed."
             job["matched_skills"] = ", ".join(skills)

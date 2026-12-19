@@ -1,120 +1,84 @@
 # Daily Job Alerts
 
-Personal job-discovery automation built from your existing starter. It currently has working collector adapters for Adzuna (when credentials are configured) and public Greenhouse, Lever and Ashby boards you configure. It ranks candidates with Gemini (or a deterministic fallback), stores discoveries in Google Sheets, and can send a Telegram digest.
+A nightly job discovery pipeline for a 2027 graduate in Bengaluru. It collects public feeds and configured ATS boards, screens deterministically, optionally ranks with Gemini, stores all new discoveries in the existing Google Sheet, and sends a Telegram shortlist. It never pads a digest to reach a quota; the default maximum is 15.
 
-**This is a staged starter, not yet a fully integrated seven-platform aggregator.** LinkedIn, Wellfound, YC Work at a Startup, Cutshort, Naukri and additional company career pages are included in the source plan, but their adapters are not active in this version. We will implement and test those next. For platforms without stable public APIs, prefer alert-email ingestion over authenticated scraping.
+## Existing configuration preserved
 
-## What changed from the previous starter
+- `config/profile.yaml` remains the candidate source of truth.
+- `config/companies.yaml` remains the editable company board registry. Verify every board slug before relying on it.
+- Existing Google Sheets, Telegram, Gemini and optional Adzuna environment variable names are unchanged.
+- GitHub Actions runs at 21:00 India time (`15:30 UTC`) and supports manual dispatch.
+- Google Sheets remains the history and notification ledger. A successful Telegram delivery is recorded only after all message parts send successfully.
 
-- Replaced WhatsApp Cloud API delivery with Telegram Bot API.
-- Added a GitHub Actions workflow for 9:00 PM IST (15:30 UTC), plus manual dispatch.
-- Added `.env.example` and `.gitignore`.
-- Expanded Adzuna searches to Bengaluru and India-wide queries (the latter is not a guarantee of remote-only results; location filtering still applies).
-- Added a source roadmap in `config/sources.yaml` for all requested platforms.
-- Persisted every newly discovered listing to Sheets, including screened-out and unselected jobs, so they do not repeatedly appear as new.
-- Kept unknown salary as unknown rather than rejecting it automatically.
+## Active and available sources
 
-## Project structure
+Enabled in `config/sources.yaml`:
 
-```text
-.github/workflows/daily-jobs.yml
-config/profile.yaml
-config/companies.yaml
-config/sources.yaml
-src/collectors.py
-src/filters.py
-src/ranker.py
-src/sheets.py
-src/telegram.py
-main.py
-requirements.txt
-.env.example
-```
+- Adzuna API when `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` are supplied.
+- Configured Greenhouse, Lever and Ashby public posting APIs.
+- Himalayas JSON API (cursor pagination).
+- Remote OK public JSON feed.
+- We Work Remotely public RSS feed.
+- Jobicy public jobs API (bounded cursor pagination; public URLs point to Jobicy listings).
 
-## 1. Create Telegram bot
+Each source has an independent timeout/retry boundary and execution summary. Public remote jobs with no evidence of India eligibility are filtered out. WWR and Remote OK attribution is retained through the original listing URL; Jobicy attribution stays with its Jobicy listing. Public feed support is based on the providers' documented endpoints and feed terms. Refer to the provider docs for [Himalayas](https://himalayas.app/docs/remote-jobs-api), [Remote OK](https://remoteok.com/faq), [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed), and [Jobicy](https://jobicy.com/jobs-rss-feed).
 
-1. Open https://t.me/BotFather and send `/newbot`.
-2. Copy the bot token into `TELEGRAM_BOT_TOKEN` (keep it secret).
-3. Open your new bot and press **Start** once.
-4. Obtain your chat ID and set `TELEGRAM_CHAT_ID`. One simple method is to send the bot a message, then inspect `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates` in your browser. Do not share the token or URL.
+Gmail ingestion is implemented, but disabled until its OAuth details are supplied. It uses the read-only Gmail scope and configurable sender queries in `config/sources.yaml`. It parses plain text and HTML bodies, keeps the selected link and message date, and recognizes labeled company/location lines where present. Alert layouts vary, so review the first output from each sender before enabling it.
 
-## 2. Configure Google Sheets
+LinkedIn, Wellfound, Cutshort, Naukri, Instahyre, Hirist, Foundit, Indeed and YC Work at a Startup have no active direct platform collectors; Gmail alerts are the supported path. Do not scrape authenticated pages. Workable, SmartRecruiters, Recruitee, Personio, Teamtailor, Workday and Darwinbox are not implemented because no verified provider adapter is configured here. No company board identifier has been independently verified in this repository audit; the current user-provided registry contains 11 identifiers, which are configuration entries, not a claim that 11 boards work.
 
-1. Create a Google Cloud project and enable Google Sheets API.
-2. Create a service account and JSON key.
-3. Create a Google Sheet and copy its spreadsheet ID.
-4. Share the sheet with the service account `client_email` as Editor.
-5. Set `GOOGLE_SERVICE_ACCOUNT_JSON` and `GOOGLE_SHEET_ID` as GitHub Actions secrets. The script creates the `Jobs` header row if the tab is empty; create a tab named `Jobs` first.
+## Screening, history and delivery
 
-## 3. Configure Gemini and Adzuna
+The deterministic screen checks role title relevance, seniority, India/location eligibility, listing age (30 days by default), application URL format, known expiration, explicit zero pay, and unrelated training/annotation listings. Missing salary and dates do not cause automatic rejection. Unknown remote-country eligibility is not treated as India-eligible. Gemini ranks screened jobs when configured; deterministic keyword scoring remains available when Gemini is missing or fails.
 
-- Gemini key: https://aistudio.google.com/apikey → `GEMINI_API_KEY`.
-- Adzuna API credentials: `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` (optional; without them Adzuna is skipped).
+Set `freshness_days` in `config/profile.yaml` to change the freshness window; its default is 30 days.
 
-## 4. Configure ATS boards
+`Jobs` in the existing spreadsheet is an append-only discovery history with added tracking columns for source references, last seen, selection, verification status and notification time. Older headers are extended in place. Previously discovered but unnotified jobs can fill unused digest slots while inside the freshness window. `DRY_RUN=true` still persists discoveries but sends no Telegram messages and records no notifications. The system does not mark unverified listings as open; the current feeds do not perform a provider-backed open check for every job.
 
-Edit `config/companies.yaml` with verified board identifiers:
-- Greenhouse: board token from the company's Greenhouse board URL.
-- Lever: site slug from `jobs.lever.co/<slug>`.
-- Ashby: board name from `jobs.ashbyhq.com/<board>`.
+The digest includes title, company, location, employment classification, known pay, source, posting date, match explanation and application link. Telegram messages are split under the message size limit.
 
-Do not assume a company has a board on a particular ATS; verify each identifier first.
+## Setup
 
-## 5. Candidate profile and filtering
-
-Edit `config/profile.yaml`. Defaults reflect a 2027 graduate, Bengaluru/Remote India, relevant SDE/backend/full-stack/AI/platform roles and a preferred internship stipend of ₹30,000/month. Unknown compensation is retained for review. Compensation units from third-party sources can be ambiguous, so do not treat every raw salary field as monthly stipend.
-
-## 6. Run locally
+Install dependencies in a virtual environment and load your local `.env` without committing it:
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-# Fill .env, then:
+cp .env.example .env  # only if you do not already have a local .env
 set -a; source .env; set +a
-python main.py
 ```
 
-`DRY_RUN=true` by default: the script writes newly discovered listings to Sheets but does not send Telegram messages. Use a test run to verify collection, filtering, ranking and persistence first.
+Keep the existing configured values for `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_SHEET_ID`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`. The shared spreadsheet must contain a tab named `Jobs`, and the service account needs edit access. `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` are optional.
 
-## 7. GitHub Actions secrets and variables
+To enable email alerts, create OAuth credentials for a Gmail API client, authorize the mailbox with `https://www.googleapis.com/auth/gmail.readonly`, and supply a refresh token as `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, and `GMAIL_REFRESH_TOKEN`. Set `gmail_alerts.enabled: true` under `sources` and adjust sender queries under `alert_rules` in `config/sources.yaml`. This setup is only needed if you want those platform alerts; public feeds and configured ATS collectors work without it.
 
-Add repository secrets:
+For GitHub Actions, add the existing Sheets, Gemini and Telegram settings as repository secrets. Add Adzuna secrets only if using that API. Gmail OAuth secrets are optional. The `DRY_RUN` repository variable defaults to `false` in Actions so an established workflow delivers; set it to `true` while validating configuration. `MAX_DAILY_JOBS` defaults to 15 and is capped at 15.
 
-- `GOOGLE_SERVICE_ACCOUNT_JSON`
-- `GOOGLE_SHEET_ID`
-- `GEMINI_API_KEY`
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_CHAT_ID`
-- `ADZUNA_APP_ID` (optional)
-- `ADZUNA_APP_KEY` (optional)
+## Run and validate
 
-Optional repository variables:
-- `DRY_RUN` = `true` initially; change to `false` only after a successful local/manual test.
-- `MAX_DAILY_JOBS` = `10`.
-- `GEMINI_MODEL` = `gemini-2.5-flash`.
+```bash
+./.venv/bin/python main.py                      # DRY_RUN follows the environment; Sheets writes still occur
+DRY_RUN=true ./.venv/bin/python main.py         # explicit no-Telegram run
+./.venv/bin/python -m unittest discover -v     # mocked tests; no credentials or network required
+```
 
-The workflow targets 9 PM IST. GitHub scheduled workflows can be delayed, and schedules run from the default branch.
+To run a full live delivery, use `DRY_RUN=false ./.venv/bin/python main.py` with working existing integrations. Inspect the Telegram digest and `Jobs` tab after the run. The collection summary reports each enabled source's success/failure, result count, duplicate count and duration. Secrets are not included in those summaries.
 
-## 8. All requested platforms
+## Configuration reference
 
-In scope:
-1. LinkedIn — saved-search alert emails via Gmail (not logged-in scraping).
-2. Wellfound — alert emails or a verified public feed.
-3. YC Work at a Startup — verify an official/public feed before relying on it.
-4. Cutshort — alert emails or supported public listings.
-5. Naukri — fresher/entry-level alert emails.
-6. Company career pages — verified public ATS feeds, starting with Greenhouse, Lever and Ashby.
-7. Adzuna — API integration.
+New optional environment variables:
 
-Only Adzuna and configured ATS boards are active in this starter. The remaining sources will be added in subsequent steps, with tests; no brittle scraping or invented listings. Internshala is excluded. The target is up to 10 genuinely relevant new jobs, never padding the digest.
+- `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`: Gmail read-only OAuth; required only when email ingestion is enabled.
+- `SOURCE_TIMEOUT_SECONDS` (20): HTTP timeout for public sources.
+- `SOURCE_RETRIES` (2): bounded retries with exponential backoff.
 
-## Known limitations to address in the next implementation steps
+New source configuration keys are under `sources` in `config/sources.yaml`: `himalayas.enabled/pages`, `remoteok.enabled`, `we_work_remotely.enabled`, `jobicy.enabled`, and `gmail_alerts.enabled/alert_rules`. Existing ATS keys and company registry values remain unchanged.
 
-- Gmail alert ingestion and OAuth setup are not implemented yet.
-- YC feed availability and supported endpoints need verification before integration.
-- Company ATS board lists start empty and must be configured.
-- Notification retry/status reconciliation can be made more robust; this version records discoveries before sending, but does not yet maintain a separate delivery ledger.
-- Adzuna's India-wide search may include locations outside Bengaluru/remote India; the profile filter narrows results, but location metadata quality varies.
-- This project does not auto-apply to jobs and does not use Internshala.
+## Current limits
+
+- Public source results vary nightly; the 10–15 range is a target, never a quota.
+- Gmail alert parsing is generic because platform email templates vary and needs review against alerts in the user's mailbox.
+- Most remote feeds do not expose a dependable direct employer application URL in public mode; their original listing links are kept, and listings without a credible HTTP(S) destination are rejected.
+- Company registry entries have not been independently verified. Only Greenhouse, Lever and Ashby APIs are implemented for direct career boards; additional ATS providers remain unsupported.
+- Application URLs are syntax-checked, but the pipeline does not make arbitrary per-job link requests. Job status is shown as unverified unless a source explicitly provides verification; no source is currently used to check every listing's live status.

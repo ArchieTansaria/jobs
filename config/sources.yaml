@@ -13,6 +13,36 @@ sources:
   ashby:
     enabled: true
     mode: public_ats_api
+  himalayas:
+    enabled: true
+    mode: public_json_api
+    pages: 5
+  remoteok:
+    enabled: true
+    mode: public_json_feed
+    attribution: Link to original Remote OK listing
+  we_work_remotely:
+    enabled: true
+    mode: public_rss
+    attribution: Link to original We Work Remotely listing
+  jobicy:
+    enabled: true
+    mode: public_json_api
+    attribution: Link to original Jobicy listing
+  gmail_alerts:
+    enabled: false
+    mode: gmail_readonly_api
+    setup: OAuth refresh token with gmail.readonly scope
+    alert_rules:
+      linkedin: 'from:(linkedin.com) newer_than:14d'
+      wellfound: 'from:(wellfound.com) newer_than:14d'
+      cutshort: 'from:(cutshort.io) newer_than:14d'
+      naukri: 'from:(naukri.com) newer_than:14d'
+      instahyre: 'from:(instahyre.com) newer_than:14d'
+      hirist: 'from:(hirist.com) newer_than:14d'
+      foundit: 'from:(foundit.in) newer_than:14d'
+      indeed: 'from:(indeed.com) newer_than:14d'
+      yc_work_at_a_startup: 'from:(ycombinator.com) newer_than:14d'
   linkedin:
     enabled: false
     mode: gmail_alerts
